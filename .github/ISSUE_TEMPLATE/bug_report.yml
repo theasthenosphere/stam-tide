@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a reproducible bug in STAM/TIDE.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Do not report security vulnerabilities here**; follow [SECURITY.md](https://github.com/theasthenosphere/stam-tide/blob/main/SECURITY.md) and report privately instead.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What is broken?
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Component
+      description: affected component (store, temporal/chain, contradiction, MCP server, CLI, install, docs)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: commit/version, OS, Python version, installed extras (embedder/LLM), temporary memory-dir setup
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands, input files, or code that reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or trace (optional)
+      description: Remove secrets, personal data, memory contents, and local paths before posting.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed secrets, credentials, personal data, and private logs from this report.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md privately).
+          required: true

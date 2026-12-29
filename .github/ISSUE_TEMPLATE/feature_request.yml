@@ -1,0 +1,47 @@
+name: Feature request
+description: Suggest a focused improvement or new capability for STAM/TIDE.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep requests scoped and describe the problem before the proposed solution. **Do not include vulnerability details here**; see [SECURITY.md](https://github.com/theasthenosphere/stam-tide/blob/main/SECURITY.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What limitation or workflow pain are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the smallest useful behavior or interface change.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+  - type: input
+    id: area
+    attributes:
+      label: Affected area
+      description: affected area
+    validations:
+      required: false
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Compatibility, evidence, or security considerations (optional)
+      description: Backward compatibility, test/benchmark ideas, or fail-closed implications.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I searched existing issues and requests first.
+          required: true
+        - label: This request does not contain a private security report.
+          required: true
