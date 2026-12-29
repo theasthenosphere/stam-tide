@@ -1,5 +1,7 @@
 # Contributing to STAM/TIDE
 
+Follow the [shared Asthenosphere contribution standards](https://github.com/theasthenosphere/.github/blob/main/CONTRIBUTING.md) together with the project-specific requirements below.
+
 Contributions are welcome as bug reports, reproductions, documentation fixes, and
 focused changes. The project is primarily tested as a single-user system on Linux.
 
