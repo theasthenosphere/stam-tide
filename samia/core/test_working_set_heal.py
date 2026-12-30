@@ -169,6 +169,24 @@ class TestWorkingSetHebbianHeal(unittest.TestCase):
                 self.assertGreaterEqual(len(step2["promoted"]), 1)
                 self.assertTrue(all(p["reused_existing"] for p in step2["promoted"]))
 
+    def test_exact_id_counts_existing_ring_without_embedding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp)
+            _write_node(md, "f1", "Freq One", "freq_one concept", salience="0.1")
+            _hip.RingStore(md).add("f1")
+            with mock.patch.object(_vi, "query", side_effect=AssertionError("exact recall must not rank vectors")), \
+                    mock.patch.object(_vi, "_embed_batch", side_effect=AssertionError("exact recall must not embed")), \
+                    mock.patch.object(_hip, "promote_ring_step", return_value={}) as promote:
+                result = _mcp.memory_search(md, "f1", top_k=1, record_coactivation=False,
+                                            include_coactivation_neighbors=False, promote=True)
+                self.assertEqual(result[0]["node"], "f1.md")
+                self.assertEqual(result[0]["via"], "exact_id")
+                self.assertEqual(_hip.RingStore(md).entries()[0]["genuine_hits"], 1)
+                _mcp.memory_search(md, "f1", top_k=1, record_coactivation=False,
+                                   include_coactivation_neighbors=False, include_ring=False, promote=True)
+                self.assertEqual(_hip.RingStore(md).entries()[0]["genuine_hits"], 1)
+                self.assertEqual(promote.call_count, 2)
+
     def test_term_and_ring_overlap_preserves_via_ring_without_duplicates(self):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(_vi, "_embed_batch", _stub_embed_batch):

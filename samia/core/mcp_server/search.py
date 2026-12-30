@@ -452,6 +452,21 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     if exact:
         term_hits = [{"node": exact, "title": exact[:-3], "score": 1.0,
                       "via": "exact_id"}] + [h for h in term_hits if h["node"] != exact]
+    # Exact recall bypasses the embedder, but a verified hit on an existing
+    # live ring pointer is still genuine recall. Capture membership before
+    # the working-set seeding below; a newly seeded pointer is not a ring hit.
+    _do_promote = promote
+    if _do_promote is None:
+        _do_promote = os.environ.get("ASTHENOS_HIPPOCAMPUS_AUTO_PROMOTE", "0").strip().lower() in (
+            "1", "true", "yes", "on"
+        )
+    exact_ring_hit = False
+    if _do_promote and exact and include_ring and include_vector:
+        try:
+            from .. import hippocampus as _hip
+            exact_ring_hit = any(e.get("ptr") == exact for e in _hip.RingStore(memory_dir).entries())
+        except Exception:
+            pass
     term_node_names = {h["node"] for h in term_hits}
     fetch_k = max(top_k * 2, 20)
     # FAST TERM-ONLY RECALL (include_vector=False): skip EVERY embedder-dependent arm —
@@ -621,16 +636,14 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     # max(genuine-hits, salience) materialize to kWTA-coded engram copies, and the
     # engram->inject set is refreshed on max(attractor, salience). P3 computes ELIGIBILITY
     # only; it never injects (P4) and never touches decay (P5). Fully fail-open.
-    _do_promote = promote
-    if _do_promote is None:
-        _do_promote = os.environ.get("ASTHENOS_HIPPOCAMPUS_AUTO_PROMOTE", "0").strip().lower() in (
-            "1", "true", "yes", "on"
-        )
     if _do_promote:
         try:
             from .. import hippocampus as _hip
             for h in combined:
-                if h.get("via") == "ring" and h.get("node"):
+                if h.get("node") and (
+                    h.get("via") == "ring" or
+                    (exact_ring_hit and h.get("via") == "exact_id" and h["node"] == exact)
+                ):
                     _hip.RingStore(memory_dir).record_genuine_hit(h["node"])
             _hip.promote_ring_step(memory_dir)
         except Exception:
