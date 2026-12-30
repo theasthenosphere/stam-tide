@@ -257,6 +257,14 @@ def atom_retrieve(memory_dir: Path, query: str, k: int = 12,
       composer but truncation is applied in format_facts; it is unused here.
     """
     del budget_tokens  # truncation happens in format_facts over the joined block
+    # Identifiers are keys, not natural language. Cosine similarity can rank a
+    # matching filename outside the overfetch window as the store grows.
+    from .exact_lookup import exact_node
+    node = exact_node(memory_dir / "nodes", query)
+    if node is not None and k > 0:
+        entry = _atom_entry(memory_dir, node, 1.0)
+        if entry is not None:
+            return [entry]
     try:
         from . import vector as _vi
         hits = _vi.query(memory_dir, query, top_k=max(k, 8 * k))

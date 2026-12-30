@@ -441,6 +441,12 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     from .. import bio as _bio
     nodes_dir = _nodes_dir(memory_dir)
     term_hits = _term_index_lookup(query, nodes_dir)
+    # A literal node ID must survive vector ranking and the top-k cutoff.
+    from ..exact_lookup import exact_node
+    exact = exact_node(nodes_dir, query)
+    if exact:
+        term_hits = [{"node": exact, "title": exact[:-3], "score": 1.0,
+                      "via": "exact_id"}] + [h for h in term_hits if h["node"] != exact]
     term_node_names = {h["node"] for h in term_hits}
     fetch_k = max(top_k * 2, 20)
     # FAST TERM-ONLY RECALL (include_vector=False): skip EVERY embedder-dependent arm —
@@ -452,7 +458,9 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     # record_coactivation STILL fires on the resulting `combined` (term + neighbors), so
     # the GENUINE co-activation heal lands. Default include_vector=True is byte-identical
     # to the prior pipeline.
-    if include_vector:
+    if exact:
+        hits = []
+    elif include_vector:
         hits = _vi.query(memory_dir, query, top_k=fetch_k)
         hits = [h for h in hits if h.get("node") not in term_node_names]
         hits = _rerank_hits(hits, query, nodes_dir)
@@ -477,7 +485,7 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     # GATED ON include_vector: engram_rag_query embeds the query (cosine), so it must be
     # skipped on the embedder-free fast path.
     engram_hits = (_engram_rag_hits(memory_dir, query, fetch_k)
-                   if (include_engram and include_vector) else [])
+                   if (include_engram and include_vector and not exact) else [])
     if engram_hits:
         engram_by_node = {h["node"]: h for h in engram_hits if h.get("node")}
         hits = [h for h in hits if h.get("node") not in engram_by_node]
@@ -490,7 +498,7 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
     # GATED ON include_vector: ring_rag_query embeds the query + the dereferenced backings
     # (cosine), so it must be skipped on the embedder-free fast path.
     ring_hits = (_ring_rag_hits(memory_dir, query, fetch_k)
-                 if (include_ring and include_vector) else [])
+                 if (include_ring and include_vector and not exact) else [])
     if ring_hits:
         ring_by_node = {h["node"]: h for h in ring_hits if h.get("node")}
         for th in term_hits:
