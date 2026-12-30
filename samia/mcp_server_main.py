@@ -54,7 +54,8 @@ mcp = FastMCP("asthenos-memory")
 def memory_search(query: str, top_k: int = 8,
                    record_coactivation: bool = True,
                    include_ring: bool = True,
-                   include_inject: bool = False) -> list[dict[str, Any]] | dict[str, Any]:
+                   include_inject: bool = False,
+                   min_relevance: float | None = None) -> list[dict[str, Any]] | dict[str, Any]:
     """Semantic top-k search over all STAM/TIDE memory nodes.
 
     Returns a ranked list of {score, node, title} dicts.
@@ -72,11 +73,15 @@ def memory_search(query: str, top_k: int = 8,
     {hits, inject_block}. The inject block is assembled CO-ACTIVATION-SILENTLY
     (no Tier-0 feed) and is the assembler surface only; the live per-turn prompt
     injection stays operator-gated/INERT.
+
+    min_relevance optionally filters candidates by query-to-node cosine before
+    coactivation. The threshold depends on the embedding model and corpus.
     """
     return _mcps.memory_search(MEMORY_DIR, query, top_k=top_k,
                                 record_coactivation=record_coactivation,
                                 include_ring=include_ring,
-                                include_inject=include_inject)
+                                include_inject=include_inject,
+                                min_relevance=min_relevance)
 
 
 @mcp.tool()

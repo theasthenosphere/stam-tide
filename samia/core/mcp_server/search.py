@@ -436,10 +436,15 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
                   include_vector: bool = True,
                   promote: bool | None = None,
                   repair_integrity: bool | None = None,
-                  runtime: str | None = None) -> list[dict[str, Any]] | dict[str, Any]:
+                  runtime: str | None = None,
+                  min_relevance: float | None = None) -> list[dict[str, Any]] | dict[str, Any]:
     from .. import vector as _vi
     from .. import bio as _bio
     nodes_dir = _nodes_dir(memory_dir)
+    from ..relevance import minimum_cosine, filter_candidates
+    minimum = minimum_cosine(min_relevance)
+    if minimum is not None and not include_vector:
+        raise ValueError("min_relevance requires include_vector=True")
     term_hits = _term_index_lookup(query, nodes_dir)
     # A literal node ID must survive vector ranking and the top-k cutoff.
     from ..exact_lookup import exact_node
@@ -509,6 +514,10 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
         hits = sorted(hits + ring_only, key=lambda h: h.get("score", 0.0),
                       reverse=True)
     combined = term_hits + hits
+    # Filter before recording coactivation so rejected neighbors never
+    # strengthen edges. Literal identifier hits already have exact evidence.
+    if minimum is not None and not exact:
+        combined = filter_candidates(nodes_dir, query, combined, minimum)
     # SHADOW-ONLY (Change B, co-activation starvation fix): the BROADER candidate pool —
     # the full cosine + engram-RAG + ring-RAG + term set BEFORE the top_k cut. Captured
     # here purely so the wider co-present surface can be routed into the observational
@@ -631,6 +640,8 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
         try:
             existing = {h.get("node") for h in combined}
             neighbors = _coactivation_neighbors(combined, existing)
+            if minimum is not None and not exact and neighbors:
+                neighbors = filter_candidates(nodes_dir, query, neighbors, minimum)
             if neighbors:
                 combined = sorted(combined + neighbors,
                                   key=lambda h: h.get("score", 0.0), reverse=True)
