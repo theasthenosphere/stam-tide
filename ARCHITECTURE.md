@@ -8,9 +8,9 @@ tests for exact behavior.
 ```
 samia/
   __init__.py            namespace marker
-  cli.py                 `samia` command: init / daemon / mcp-server / status
+  cli.py                 `stam-tide` command: init / daemon / mcp-server / status
   mcp_server_main.py     packaged stdio MCP server
-  _install_probe.py      install capability probe used by `samia status`
+  _install_probe.py      install capability probe used by `stam-tide status`
   core/                  pure library plane (importable without the daemon)
   runtime/               process/runtime plane (maintenance daemon, REM, IPC client)
 ```
@@ -67,12 +67,12 @@ A memory directory contains:
 - `archive/` — restorable archived nodes and superseded snapshots.
 - `index.json` — vector/index manifest.
 
-`samia init` creates the skeleton (`nodes/`, `chains/`, `index.json`, `config.json`)
+`stam-tide init` creates the skeleton (`nodes/`, `chains/`, `index.json`, `config.json`)
 and prints MCP wiring instructions. It does not modify client configuration.
 
 ## Runtime flow
 
-1. `samia-mcp-server` serves MCP tool calls over stdio; each tool delegates to
+1. `stam-tide-mcp-server` serves MCP tool calls over stdio; each tool delegates to
    `samia.core.mcp_server` with a resolved memory directory.
 2. Writes pass through frontmatter validation and `runtime.memory_guard` staging.
 3. Retrieval combines term lookup, vector similarity, chain/context retrieval,

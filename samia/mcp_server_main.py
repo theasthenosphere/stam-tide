@@ -2,7 +2,7 @@
 """samia.mcp_server_main — packaged stdio MCP server exposing the STAM/TIDE store.
 
 Layer 1 (Owns / Depends):
-    Owns:    the `samia-mcp-server` console_script entry point — a FastMCP stdio
+    Owns:    the `stam-tide-mcp-server` console_script entry point — a FastMCP stdio
              server named "asthenos-memory" whose @mcp.tool() functions each delegate
              to their samia.core.mcp_server sibling, plus main() (mcp.run()).
     Depends: mcp (FastMCP) + samia.core.mcp_server. Store dir resolved from the
@@ -17,9 +17,9 @@ Layer 2 (What / Why):
     Why:  the packaged public surface. The dev tree launched this by absolute path with
           a __file__-relative store dir; a pip-installed wheel cannot — so the store
           resolves from ASTHENOS_MEMORY_DIR (env) → ~/.local/share/asthenos (the dir
-          `samia init` creates). One canonical core, many thin front-ends.
+          `stam-tide init` creates). One canonical core, many thin front-ends.
 
-Register with an MCP client via:  claude mcp add asthenos-memory -- samia-mcp-server
+Register with an MCP client via:  claude mcp add asthenos-memory -- stam-tide-mcp-server
 (or the plugin's bundled .mcp.json). The store path travels in the launcher's env.
 """
 
@@ -35,7 +35,7 @@ from mcp.server.fastmcp import FastMCP
 # MemoryDir — Why: a public package must NOT infer the store from its own install
 #             location (the dev tree's `Path(__file__).parent.parent` trick). Env
 #             override first (Docker/sandbox/test redirect), then the user-data-dir
-#             default that `samia init` creates. See packaging NOTES.md.
+#             default that `stam-tide init` creates. See packaging NOTES.md.
 MEMORY_DIR = Path(
     os.environ.get("ASTHENOS_MEMORY_DIR", Path.home() / ".local" / "share" / "asthenos")
 ).expanduser()
@@ -571,7 +571,7 @@ def memory_index_status() -> dict[str, Any]:
 
 
 def main() -> None:
-    """Entry point for the `samia-mcp-server` console_script — run the stdio server."""
+    """Entry point for the `stam-tide-mcp-server` console_script — run the stdio server."""
     mcp.run()
 
 
@@ -583,9 +583,9 @@ if __name__ == "__main__":
 # Author:     code_warrior
 # Project:    Asthenosphere — STAM/TIDE
 # Version:    1.0.0
-# Phase:      P1 — canonical core (install-UX: the packaged samia-mcp-server entry)
+# Phase:      P1 — canonical core (install-UX: the packaged stam-tide-mcp-server entry)
 # Layer:      runtime front-end (stdio MCP server; thin wrapper over the core plane)
-# Role:       backs the `samia-mcp-server` console_script — a FastMCP "asthenos-memory"
+# Role:       backs the `stam-tide-mcp-server` console_script — a FastMCP "asthenos-memory"
 #             stdio server whose tools delegate to samia.core.mcp_server with the
 #             env-resolved store dir; the public, portable replacement for the dev
 #             tree's absolute-path memory_mcp_server.py launch.

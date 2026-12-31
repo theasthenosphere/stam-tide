@@ -35,7 +35,7 @@ This policy covers the code and repository configuration of **STAM/TIDE**: STAM/
 
 ### In scope
 
-- The `samia` Python package, CLI (`samia`, `samia-init`, `samia-mcp-server`), and MCP server behavior.
+- The `samia` Python package, canonical CLI (`stam-tide`, `stam-tide-init`, `stam-tide-mcp-server`) and legacy CLI aliases, and MCP server behavior.
 - Persistent memory store path handling, file-backed storage, maintenance/decay/consolidation, contradiction/supersession, and integrity repair.
 - Optional local embedder, local LLM, vector, and shadow-link backends, plus `install.sh`.
 - Security properties the project claims: local file-backed operation, explicit memory-directory boundaries, restorable mutations, and temporary-directory test isolation.
