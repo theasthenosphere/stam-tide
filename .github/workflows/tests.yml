@@ -31,7 +31,7 @@ jobs:
 
       - name: Cache the HuggingFace embedder
         # After the first run populates it, later runs make zero HF requests.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/huggingface
           key: hf-all-MiniLM-L6-v2
@@ -47,7 +47,7 @@ jobs:
           echo "could not fetch the embedder after 5 attempts"; exit 1
 
       - name: Cache the test gguf model
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/samia-test-models
           key: gguf-stories15M-q4_0
