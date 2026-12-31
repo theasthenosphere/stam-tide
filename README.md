@@ -5,9 +5,12 @@ file-backed persistent memory system for long-running AI agents and local knowle
 work. It stores memory nodes as Markdown files, indexes them for retrieval, decays
 them over time, and runs offline maintenance passes over a memory directory.
 
-The Python package name (`samia`), console scripts (`samia`, `samia-init`,
-`samia-mcp-server`), and MCP server name (`asthenos-memory`) are retained for
-compatibility.
+The canonical console scripts are `stam-tide`, `stam-tide-init` and
+`stam-tide-mcp-server`. Existing installations and automation can keep using
+`samia`, `samia-init` and `samia-mcp-server` as compatibility aliases.
+The Python package and distribution name (`samia`) and MCP server ID
+(`asthenos-memory`) are unchanged so existing imports, tools and stored data
+remain compatible. Upgrade an installed copy to obtain the new entry points.
 
 ## Contents
 
@@ -66,44 +69,52 @@ bash install.sh --dry-run    # print the resolved plan without changing anything
 bash install.sh --yes        # accept detected defaults
 ```
 
-Manual install:
+The installer uses `~/stam-tide_venv` for a fresh installation and reuses
+an existing legacy default venv if present. The existing installer memory
+directory default (`~/.local/share/samia/memory`) and maintenance service
+name are unchanged: a naming change must not move data or start duplicate
+daemons. Explicit paths take precedence. Use the installer's printed
+`ASTHENOS_MEMORY_DIR` export when running the CLI so it uses that store.
+
+Manual install (fresh environment):
 
 ```sh
-python3 -m venv ~/samia_venv
-. ~/samia_venv/bin/activate
+python3 -m venv ~/stam-tide_venv
+. ~/stam-tide_venv/bin/activate
 pip install -e '.[test]'
 ```
 
 For the local-LLM arms also install `.[llm]`. A GPU is optional; the default install
 is CPU-only.
 
-Installer environment variables:
+Installer environment variables (existing `SAMIA_*` aliases remain supported;
+when both names are set, the `STAM_TIDE_*` value takes precedence):
 
-- `SAMIA_WITH_CLAUDE=1` — install Claude Code as well
-- `SAMIA_SERVICE=1` — install and enable the maintenance daemon as a systemd user
+- `STAM_TIDE_WITH_CLAUDE=1` — install Claude Code as well
+- `STAM_TIDE_SERVICE=1` — install and enable the maintenance daemon as a systemd user
   service
-- `SAMIA_ENABLE_ARMS=1` — enable the semantic arm and fact extraction in that service
-- `SAMIA_CUDA=1` — rebuild `llama-cpp-python` with CUDA support
-- `SAMIA_UPGRADE=1` — reinstall/upgrade an existing install
-- `SAMIA_VENV=...`, `ASTHENOS_MEMORY_DIR=...` — alternate venv/store paths
+- `STAM_TIDE_ENABLE_ARMS=1` — enable the semantic arm and fact extraction in that service
+- `STAM_TIDE_CUDA=1` — rebuild `llama-cpp-python` with CUDA support
+- `STAM_TIDE_UPGRADE=1` — reinstall/upgrade an existing install
+- `STAM_TIDE_VENV=...`, `ASTHENOS_MEMORY_DIR=...` — alternate venv/store paths
 
 ## Usage
 
-`samia init` creates the store skeleton and prints MCP wiring instructions. It does
+`stam-tide init` creates the store skeleton and prints MCP wiring instructions. It does
 not start the daemon or edit client settings.
 
 ```sh
-samia init
-samia status
-samia daemon run              # foreground maintenance daemon
-samia daemon run --oneshot    # single maintenance pass
-samia mcp-server              # stdio MCP server (or use the samia-mcp-server entry point)
+stam-tide init
+stam-tide status
+stam-tide daemon run              # foreground maintenance daemon
+stam-tide daemon run --oneshot    # single maintenance pass
+stam-tide mcp-server              # stdio MCP server (or use the stam-tide-mcp-server entry point)
 ```
 
 Register the MCP server with an MCP client:
 
 ```sh
-claude mcp add asthenos-memory -- samia-mcp-server
+claude mcp add asthenos-memory -- stam-tide-mcp-server
 ```
 
 Set `ASTHENOS_MEMORY_DIR` to point at a memory directory. Without it, the default

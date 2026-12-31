@@ -14,7 +14,7 @@ keywords = ["memory", "llm", "agent-memory", "retrieval", "consolidation", "mcp"
 dependencies = [
     "numpy>=1.24",
     "sentence-transformers>=2.2",   # pulls torch + transformers (the embedder)
-    "mcp>=1.0",                     # FastMCP stdio server (the samia-mcp-server entry point)
+    "mcp>=1.0",                     # FastMCP stdio server (the stam-tide-mcp-server entry point)
 ]
 
 [project.optional-dependencies]
@@ -25,9 +25,13 @@ test = ["pytest>=8"]
 
 [project.scripts]
 # One canonical core, many thin front-ends (FEAT-2026-06-14-samia-install-ux).
-samia = "samia.cli:main"                         # user CLI: init / daemon / mcp-server / status
-samia-mcp-server = "samia.mcp_server_main:main"  # the stdio MCP server `.mcp.json` launches
-samia-init = "samia.cli:init_main"               # bare alias for `samia init`
+stam-tide = "samia.cli:main"                        # canonical user CLI
+stam-tide-mcp-server = "samia.mcp_server_main:main"  # canonical stdio MCP launcher
+stam-tide-init = "samia.cli:init_main"              # bare alias for `stam-tide init`
+# Compatibility aliases for existing clients and installed automation.
+samia = "samia.cli:main"
+samia-mcp-server = "samia.mcp_server_main:main"
+samia-init = "samia.cli:init_main"
 
 [tool.setuptools.packages.find]
 include = ["samia*"]

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""samia.cli — the user-facing `samia` command (init / daemon / mcp-server / status).
+"""samia.cli — the user-facing `stam-tide` command (init / daemon / mcp-server / status).
 
 Layer 1 (Owns / Depends):
-    Owns:    the `samia` console_script aggregator. Subcommands:
+    Owns:    the `stam-tide` console_script aggregator. Subcommands:
                init        — idempotently create the store/config + EMIT the MCP wiring
                daemon run  — start the maintenance daemon (opt-in; --sandboxed = stub)
                mcp-server  — exec the stdio MCP server (delegates to mcp_server_main)
                status      — the four-layer capability probe (delegates to _install_probe)
-             Plus init_main(), the bare `samia-init` console_script alias.
+             Plus init_main(), the bare `stam-tide-init` console_script alias.
     Depends: stdlib only for init/status; samia.runtime.maintenanced (lazy, daemon only)
-             and samia.mcp_server_main (lazy, mcp-server only) — so `samia init` / `samia
+             and samia.mcp_server_main (lazy, mcp-server only) — so `stam-tide init` / `samia
              status` never drag in the runtime.
 
 Layer 2 (What / Why):
@@ -46,7 +46,7 @@ _MCP_NAME = "asthenos-memory"
 
 
 # ---------------------------------------------------------------------------
-# `samia init` — idempotent store creation + MCP-wiring emission (no daemon, no
+# `stam-tide init` — idempotent store creation + MCP-wiring emission (no daemon, no
 # settings edit). Faithful to packaging/samia_init_stub.py's reference contract.
 # ---------------------------------------------------------------------------
 
@@ -64,7 +64,7 @@ def resolve_memory_dir(explicit: str | None = None) -> Path:
 # CreateSkeleton — What: ensure store dirs + index + config exist; report new vs present.
 # CreateSkeleton — Why: the idempotent heart of the contract. mkdir(exist_ok) + write-
 #                  only-if-missing means a re-run touches nothing already there, so any
-#                  front-end can call `samia init` safely on an initialized box.
+#                  front-end can call `stam-tide init` safely on an initialized box.
 def create_skeleton(memory_dir: Path) -> dict:
     created: list[str] = []
     present: list[str] = []
@@ -118,13 +118,13 @@ def create_skeleton(memory_dir: Path) -> dict:
 # EmitWiring — What: print the exact MCP wiring the user must apply, three ways.
 # EmitWiring — Why: init EMITS the wiring and does NOT auto-edit Claude settings. The
 #              `claude mcp add` one-liner, the `.mcp.json` block, and the plugin path are
-#              all shown so the user can pick one; `samia init` stays honest about it.
+#              all shown so the user can pick one; `stam-tide init` stays honest about it.
 def emit_wiring(memory_dir: str) -> None:
     block = {
         "mcpServers": {
             _MCP_NAME: {
                 "type": "stdio",
-                "command": "samia-mcp-server",
+                "command": "stam-tide-mcp-server",
                 "args": [],
                 "env": {_ENV_MEMORY_DIR: memory_dir},
             }
@@ -135,11 +135,11 @@ def emit_wiring(memory_dir: str) -> None:
     print("  NEXT STEP — wire STAM/TIDE into your MCP client (Claude Code)")
     print("=" * 64)
     print("")
-    print("  `samia init` does NOT edit your Claude settings (by design).")
+    print("  `stam-tide init` does NOT edit your Claude settings (by design).")
     print("  Apply ONE of the following yourself:")
     print("")
     print("  A) One-line escape hatch (no plugin):")
-    print("       claude mcp add asthenos-memory -- samia-mcp-server")
+    print("       claude mcp add asthenos-memory -- stam-tide-mcp-server")
     print("")
     print("  B) Or add this to a .mcp.json the client reads:")
     for line in json.dumps(block, indent=2).splitlines():
@@ -149,14 +149,14 @@ def emit_wiring(memory_dir: str) -> None:
     print("     wires this — just run  /reload-plugins  in Claude Code.")
     print("")
     print("  The daemon is OPTIONAL and user-managed. To start it (opt-in):")
-    print("       samia daemon run            # add --sandboxed for bwrap/firejail")
+    print("       stam-tide daemon run            # add --sandboxed for bwrap/firejail")
     print("=" * 64)
 
 
 def _do_init(memory_dir_arg: str | None, quiet: bool) -> int:
     memory_dir = resolve_memory_dir(memory_dir_arg)
     result = create_skeleton(memory_dir)
-    print(f"[samia init] store: {memory_dir}")
+    print(f"[stam-tide init] store: {memory_dir}")
     for p in result["created"]:
         print(f"  created  {p}")
     for p in result["present"]:
@@ -169,9 +169,9 @@ def _do_init(memory_dir_arg: str | None, quiet: bool) -> int:
 
 
 def init_main(argv: list[str] | None = None) -> int:
-    """Entry point for the `samia-init` console_script (bare alias for `samia init`)."""
+    """Entry point for the `stam-tide-init` console_script (bare alias for `stam-tide init`)."""
     ap = argparse.ArgumentParser(
-        prog="samia-init",
+        prog="stam-tide-init",
         description="Idempotently create the STAM/TIDE store/config and emit MCP wiring.",
     )
     ap.add_argument("--memory-dir", default=None,
@@ -183,7 +183,7 @@ def init_main(argv: list[str] | None = None) -> int:
 
 
 # ---------------------------------------------------------------------------
-# `samia daemon run` — opt-in maintenance daemon. --sandboxed is a fail-closed stub.
+# `stam-tide daemon run` — opt-in maintenance daemon. --sandboxed is a fail-closed stub.
 # ---------------------------------------------------------------------------
 
 
@@ -193,7 +193,7 @@ def _do_daemon(sandboxed: bool, passthrough: list[str]) -> int:
         # We refuse to run UNsandboxed when sandboxing was explicitly asked for — fail
         # closed, name what's available, and point at the unsandboxed path as the choice.
         have = [t for t in ("bwrap", "firejail") if shutil.which(t)]
-        print("[samia daemon] --sandboxed is not yet wired (documented stub).")
+        print("[stam-tide daemon] --sandboxed is not yet wired (documented stub).")
         if have:
             print(f"  Detected on PATH: {', '.join(have)} — a confinement profile is the")
             print("  remaining work (bind-mount the store dir, drop the network, etc.).")
@@ -201,9 +201,9 @@ def _do_daemon(sandboxed: bool, passthrough: list[str]) -> int:
             print("  Neither bwrap nor firejail is on PATH. Install one first, e.g.:")
             print("    sudo apt install bubblewrap     # or: sudo apt install firejail")
         print("  Refusing to start the daemon UNsandboxed when --sandboxed was requested.")
-        print("  To run without confinement, re-run WITHOUT --sandboxed:  samia daemon run")
+        print("  To run without confinement, re-run WITHOUT --sandboxed:  stam-tide daemon run")
         return 2
-    # Lazy import — keep the runtime out of `samia init` / `samia status`.
+    # Lazy import — keep the runtime out of `stam-tide init` / `stam-tide status`.
     from samia.runtime import maintenanced
     return maintenanced.main(passthrough)
 
@@ -215,7 +215,7 @@ def _do_daemon(sandboxed: bool, passthrough: list[str]) -> int:
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="samia",
+        prog="stam-tide",
         description="STAM/TIDE — biologically-inspired persistent memory for LLM agents.",
     )
     sub = p.add_subparsers(dest="command", metavar="{init,daemon,mcp-server,status}")
@@ -241,7 +241,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Entry point for the `samia` console_script — dispatch to the subcommands."""
+    """Entry point for the `stam-tide` console_script — dispatch to the subcommands."""
     argv = list(sys.argv[1:]) if argv is None else list(argv)
     parser = _build_parser()
     args, extra = parser.parse_known_args(argv)
@@ -282,12 +282,12 @@ if __name__ == "__main__":
 # Author:     code_warrior
 # Project:    Asthenosphere — STAM/TIDE
 # Version:    1.0.0
-# Phase:      P1 — canonical core (install-UX: the `samia` aggregator CLI)
+# Phase:      P1 — canonical core (install-UX: the `stam-tide` aggregator CLI)
 # Layer:      runtime front-end (thin CLI fanning out to the core + runtime planes)
-# Role:       backs the `samia` console_script — init (idempotent store + wiring emit),
+# Role:       backs the `stam-tide` console_script — init (idempotent store + wiring emit),
 #             daemon run (opt-in maintenanced wrapper; --sandboxed fails closed),
 #             mcp-server (exec the stdio server), status (capability probe); plus
-#             init_main() for the `samia-init` alias.
+#             init_main() for the `stam-tide-init` alias.
 # Stability:  stable — the init contract (idempotent, emits-not-edits, no auto-daemon)
 #             is frozen across every installer front-end.
 # ErrorModel: init is idempotent + fail-loud on a bad --memory-dir; --sandboxed fails

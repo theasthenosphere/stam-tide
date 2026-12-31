@@ -1,21 +1,21 @@
-"""samia._install_probe — the four-layer STAM/TIDE capability probe behind `samia status`.
+"""samia._install_probe — the four-layer STAM/TIDE capability probe behind `stam-tide status`.
 
 Layer 1 (Owns / Depends):
     Owns:    a cheap, side-effect-free check of the FOUR install layers — package /
              store / daemon / mcp — plus a plain-language verdict of WHICH layer is
              missing and the EXACT next command. run_probe() and the _print_human()
-             renderer the `samia status` subcommand drives.
+             renderer the `stam-tide status` subcommand drives.
     Depends: stdlib only (os, json, shutil, socket, importlib.util, pathlib). It does
-             NOT import the heavy samia internals — `samia status` must answer even on a
+             NOT import the heavy samia internals — `stam-tide status` must answer even on a
              half-installed box without dragging in the runtime.
 
 Layer 2 (What / Why):
     What: probes, in order, (1) is `samia` importable / on PATH, (2) is the store
-          initialized (`samia init` run), (3) is the user-managed daemon reachable,
+          initialized (`stam-tide init` run), (3) is the user-managed daemon reachable,
           (4) is the MCP server wired into a client config. Returns a structured report
           and the single concrete NEXT step.
     Why:  "never silently inert" — a missing layer is named, with the one command that
-          closes it. The store/daemon/mcp markers track exactly what `samia init`, the
+          closes it. The store/daemon/mcp markers track exactly what `stam-tide init`, the
           maintenance daemon, and the .mcp.json create, so the probe checks the SAME
           paths the live server uses.
 
@@ -45,7 +45,7 @@ def _resolve_store() -> Path:
     return Path(env).expanduser() if env else _DEFAULT_STORE
 
 
-# LayerPackage — What: is `samia` importable OR a `samia` CLI on PATH?
+# LayerPackage — What: is `samia` importable OR a STAM/TIDE CLI on PATH?
 # LayerPackage — Why: layer 1 of 4. find_spec is import-free (no heavy load); the PATH
 #               check covers a pipx/console_script install where import-from-here may
 #               not see it but the CLI exists.
@@ -55,14 +55,15 @@ def probe_package() -> dict:
         spec = importlib.util.find_spec("samia")
     except (ImportError, ValueError):
         spec = None
-    on_path = shutil.which("samia") or shutil.which("samia-mcp-server")
+    on_path = (shutil.which("stam-tide") or shutil.which("stam-tide-mcp-server")
+               or shutil.which("samia") or shutil.which("samia-mcp-server"))
     ok = bool(spec) or bool(on_path)
     return {
         "layer": "package",
         "ok": ok,
         "detail": (
             f"importable={bool(spec)} cli_on_path={bool(on_path)}"
-            if ok else "the `samia` package is not importable and no `samia` CLI is on PATH"
+            if ok else "the `samia` package is not importable and no STAM/TIDE CLI is on PATH"
         ),
         "next": None if ok else {
             "why": "Nothing to wire to yet — the package itself is not installed.",
@@ -71,8 +72,8 @@ def probe_package() -> dict:
     }
 
 
-# LayerStore — What: has `samia init` run (store skeleton present)?
-# LayerStore — Why: layer 2. Checks the dirs/files `samia init` creates. A present
+# LayerStore — What: has `stam-tide init` run (store skeleton present)?
+# LayerStore — Why: layer 2. Checks the dirs/files `stam-tide init` creates. A present
 #              package with no store means installed-but-never-initialized.
 def probe_store() -> dict:
     store = _resolve_store()
@@ -89,7 +90,7 @@ def probe_store() -> dict:
         ),
         "next": None if ok else {
             "why": "The package is installed but the memory store was never created.",
-            "command": "samia init",
+            "command": "stam-tide init",
         },
     }
 
@@ -120,7 +121,7 @@ def probe_daemon() -> dict:
         ),
         "next": None if reachable else {
             "why": "Optional: the daemon enables background consolidation. Memory works without it.",
-            "command": "samia daemon run         # opt-in; add --sandboxed for bwrap/firejail",
+            "command": "stam-tide daemon run         # opt-in; add --sandboxed for bwrap/firejail",
         },
     }
 
@@ -158,7 +159,7 @@ def probe_mcp() -> dict:
         ),
         "next": None if wired else {
             "why": "The memory tools won't appear in Claude until the MCP server is wired.",
-            "command": "claude mcp add asthenos-memory -- samia-mcp-server",
+            "command": "claude mcp add asthenos-memory -- stam-tide-mcp-server",
         },
     }
 
@@ -182,7 +183,7 @@ def run_probe() -> dict:
             "layer": blocking["layer"],
             "why": nxt["why"],
             "command": nxt["command"],
-            "then": "After running it, re-run `samia status` (and /reload-plugins in Claude Code).",
+            "then": "After running it, re-run `stam-tide status` (and /reload-plugins in Claude Code).",
         }
     return {
         "fully_wired": fully_wired,
@@ -218,12 +219,12 @@ def render_human(report: dict) -> None:
 # Author:     code_warrior
 # Project:    Asthenosphere — STAM/TIDE
 # Version:    1.0.0
-# Phase:      P1 — canonical core (install-UX: the `samia status` capability probe)
+# Phase:      P1 — canonical core (install-UX: the `stam-tide status` capability probe)
 # Layer:      runtime front-end (read-only capability probe, stdlib-only)
-# Role:       the four-layer package/store/daemon/mcp probe behind `samia status` —
+# Role:       the four-layer package/store/daemon/mcp probe behind `stam-tide status` —
 #             detects the FIRST blocking gap, names it, and prints the single next
 #             command. Never installs, never starts a daemon, never edits settings.
-# Stability:  stable — markers track `samia init` + the daemon socket + .mcp.json; the
+# Stability:  stable — markers track `stam-tide init` + the daemon socket + .mcp.json; the
 #             mcp scan is best-effort (can't see the live in-session MCP roster).
 # ErrorModel: fail-soft everywhere — find_spec/JSON/socket errors collapse to a
 #             "not present / could not confirm" verdict; never raises into the CLI.

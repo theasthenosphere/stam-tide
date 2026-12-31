@@ -5,7 +5,7 @@
 # Non-interactive (no prompts) automatically when:
 #   - piped: curl -fsSL .../install.sh | bash
 #   - stdin is not a tty
-#   - SAMIA_NONINTERACTIVE=1 is set
+#   - STAM_TIDE_NONINTERACTIVE=1 is set
 #   - --yes flag is passed
 #
 # From a clone:   bash install.sh   (recommended; works for a private repo too)
@@ -14,7 +14,7 @@
 #                  clone with credentials/'gh auth' and run from the clone)
 #
 # FLAGS:
-#   -y, --yes     Accept all defaults, no prompts (same as SAMIA_NONINTERACTIVE=1)
+#   -y, --yes     Accept all defaults, no prompts (same as STAM_TIDE_NONINTERACTIVE=1)
 #   --dry-run     Print the resolved plan + steps that WOULD run, then exit 0.
 #                 No sudo, no writes, no installs.
 #   -h, --help    Show this usage and exit 0.
@@ -25,31 +25,41 @@
 # user service. Idempotent and re-runnable.
 #
 # TUNABLES (env vars always override prompts and detected defaults):
-#   SAMIA_VENV=~/samia_venv              where the venv goes
-#   ASTHENOS_MEMORY_DIR=~/.local/share/samia/memory   the memory store
-#   SAMIA_WITH_LLM=1                     install the [llm] extra (local model arms)
-#   SAMIA_SERVICE=0                      1 = install+enable the maintenanced service
-#   SAMIA_WITH_CLAUDE=0                  1 = also install Claude Code (needed to USE STAM/TIDE)
-#   SAMIA_UPGRADE=0                      1 = reinstall/upgrade samia even if already present
-#   SAMIA_CUDA=0                         1 = rebuild llama-cpp-python with CUDA (GPU inference;
+#   STAM_TIDE_VENV=~/stam-tide_venv         where the venv goes
+#   ASTHENOS_MEMORY_DIR=~/.local/share/samia/memory  existing store contract
+#   STAM_TIDE_WITH_LLM=1                   install the [llm] extra (local model arms)
+#   STAM_TIDE_SERVICE=0                    1 = install+enable the maintenanced service
+#   STAM_TIDE_WITH_CLAUDE=0                1 = also install Claude Code (needed to USE STAM/TIDE)
+#   STAM_TIDE_UPGRADE=0                    1 = reinstall/upgrade STAM/TIDE even if already present
+#   STAM_TIDE_CUDA=0                       1 = rebuild llama-cpp-python with CUDA (GPU inference;
 #                                            needs the CUDA toolkit / nvcc — CPU works without)
-#   SAMIA_ENABLE_ARMS=0                  1 = turn on the semantic arm + fact extraction in the
-#                                            systemd service (default off; needs SAMIA_SERVICE=1)
-#   SAMIA_SRC=<pip spec>                 override source (default: this clone, else GitHub)
-#   SAMIA_NONINTERACTIVE=1               suppress all prompts (same as --yes)
+#   STAM_TIDE_ENABLE_ARMS=0                1 = turn on the semantic arm + fact extraction in the
+#                                            systemd service (default off; needs STAM_TIDE_SERVICE=1)
+#   STAM_TIDE_SRC=<pip spec>               override source (default: this clone, else GitHub)
+#   STAM_TIDE_NONINTERACTIVE=1             suppress all prompts (same as --yes)
 #
 # RESOLUTION ORDER per option (highest wins):
 #   1. Env var explicitly set in the environment (detected via ${VAR+set})
-#   2. Interactive prompt (when stdin is a tty and not --yes / SAMIA_NONINTERACTIVE)
+#   2. Interactive prompt (when stdin is a tty and not --yes / STAM_TIDE_NONINTERACTIVE)
 #   3. Auto-detected default (GPU presence, systemd usability, etc.)
 #
 # IDEMPOTENT: every step checks first and does only what's missing. Re-running on
-# a box that already has the prereqs / venv / samia / Claude Code is a fast no-op,
+# a box that already has the prereqs / venv / STAM/TIDE / Claude Code is a fast no-op,
 # not a rebuild. A fresh install happens only where something is actually absent.
 set -uo pipefail
 
+# Canonical installer tunables win if explicitly present (even empty or zero).
+# Keep old names as input aliases so existing automation remains valid.
+for _suffix in VENV WITH_LLM SERVICE WITH_CLAUDE UPGRADE CUDA ENABLE_ARMS SRC NONINTERACTIVE; do
+  _new="STAM_TIDE_${_suffix}"
+  _old="SAMIA_${_suffix}"
+  if [[ ! -v $_new && -v $_old ]]; then
+    printf -v "$_new" '%s' "${!_old}"
+  fi
+done
+
 # ---- Flag parsing ------------------------------------------------------------
-# Must happen before any variable expansion so flags are seen before env defaults.
+# Must happen before option defaults so flags are seen before the install plan.
 DRY_RUN=0
 FORCE_YES=0
 _usage() {
@@ -62,15 +72,16 @@ Usage: bash install.sh [OPTIONS]
   -h, --help      Show this message and exit 0.
 
 Env var tunables (override prompts and detected defaults):
-  SAMIA_VENV, ASTHENOS_MEMORY_DIR, SAMIA_WITH_LLM, SAMIA_SERVICE,
-  SAMIA_WITH_CLAUDE, SAMIA_UPGRADE, SAMIA_CUDA, SAMIA_ENABLE_ARMS,
-  SAMIA_SRC, SAMIA_NONINTERACTIVE
+  STAM_TIDE_VENV, ASTHENOS_MEMORY_DIR, STAM_TIDE_WITH_LLM, STAM_TIDE_SERVICE,
+  STAM_TIDE_WITH_CLAUDE, STAM_TIDE_UPGRADE, STAM_TIDE_CUDA, STAM_TIDE_ENABLE_ARMS,
+  STAM_TIDE_SRC, STAM_TIDE_NONINTERACTIVE
+  SAMIA_* remains accepted when its corresponding STAM_TIDE_* is unset.
 
 Examples:
   bash install.sh                          # interactive
   bash install.sh --yes                    # non-interactive, all defaults
   bash install.sh --dry-run                # see the plan without doing anything
-  SAMIA_SERVICE=1 bash install.sh --yes    # non-interactive, enable service
+  STAM_TIDE_SERVICE=1 bash install.sh --yes  # non-interactive, enable service
   curl -fsSL .../install.sh | bash         # curl-pipe (auto non-interactive)
 USAGE
 }
@@ -88,7 +99,7 @@ done
 # When piped (curl | bash) the tty check automatically makes this non-interactive,
 # preserving CI/curl-pipe semantics with no special-casing required.
 INTERACTIVE=0
-if [ -t 0 ] && [ "$FORCE_YES" = "0" ] && [ "${SAMIA_NONINTERACTIVE:-}" = "" ]; then
+if [ -t 0 ] && [ "$FORCE_YES" = "0" ] && [ "${STAM_TIDE_NONINTERACTIVE:-}" = "" ]; then
   INTERACTIVE=1
 fi
 
@@ -145,17 +156,17 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 
 # ---- Detect "explicitly set in environment" BEFORE applying defaults ---------
 # ${VAR+set} expands to the string "set" if VAR is defined (even if empty), and
-# to "" if it is unset. This lets us distinguish a user who exported SAMIA_CUDA=0
+# to "" if it is unset. This lets us distinguish a user who exported STAM_TIDE_CUDA=0
 # (explicit intent) from one who never set it at all (should use detected default).
-_venv_from_env="${SAMIA_VENV+set}"
+_venv_from_env="${STAM_TIDE_VENV+set}"
 _memdir_from_env="${ASTHENOS_MEMORY_DIR+set}"
-_llm_from_env="${SAMIA_WITH_LLM+set}"
-_service_from_env="${SAMIA_SERVICE+set}"
-_claude_from_env="${SAMIA_WITH_CLAUDE+set}"
-_cuda_from_env="${SAMIA_CUDA+set}"
-_arms_from_env="${SAMIA_ENABLE_ARMS+set}"
-_upgrade_from_env="${SAMIA_UPGRADE+set}"
-_src_from_env="${SAMIA_SRC+set}"
+_llm_from_env="${STAM_TIDE_WITH_LLM+set}"
+_service_from_env="${STAM_TIDE_SERVICE+set}"
+_claude_from_env="${STAM_TIDE_WITH_CLAUDE+set}"
+_cuda_from_env="${STAM_TIDE_CUDA+set}"
+_arms_from_env="${STAM_TIDE_ENABLE_ARMS+set}"
+_upgrade_from_env="${STAM_TIDE_UPGRADE+set}"
+_src_from_env="${STAM_TIDE_SRC+set}"
 
 # ---- Auto-detect sensible defaults -------------------------------------------
 # GPU/CUDA: ON only when nvcc is present AND nvidia-smi can see a GPU.
@@ -183,10 +194,12 @@ _arms_detected=0
 # ---- Resolve each option (env > prompt > detected default) -------------------
 # Path options: VENV and MEMDIR
 if [ "$_venv_from_env" = "set" ]; then
-  VENV="${SAMIA_VENV}"
+  VENV="${STAM_TIDE_VENV}"
   _venv_src="env"
 else
-  _venv_default="$HOME/samia_venv"
+  _venv_default="$HOME/stam-tide_venv"
+  # Preserve an existing legacy default rather than creating a second install.
+  [ ! -e "$HOME/samia_venv" ] || _venv_default="$HOME/samia_venv"
   if [ "$INTERACTIVE" = "1" ]; then
     VENV="$(ask_path "Virtualenv location" "$_venv_default")"
     _venv_src="answered"
@@ -200,6 +213,8 @@ if [ "$_memdir_from_env" = "set" ]; then
   MEMDIR="${ASTHENOS_MEMORY_DIR}"
   _memdir_src="env"
 else
+  # Preserve the existing library/installer store default; do not silently
+  # move data or introduce a separate store as part of a naming change.
   _memdir_default="$HOME/.local/share/samia/memory"
   if [ "$INTERACTIVE" = "1" ]; then
     MEMDIR="$(ask_path "Memory directory" "$_memdir_default")"
@@ -212,7 +227,7 @@ fi
 
 # Boolean options: WITH_LLM
 if [ "$_llm_from_env" = "set" ]; then
-  WITH_LLM="${SAMIA_WITH_LLM}"
+  WITH_LLM="${STAM_TIDE_WITH_LLM}"
   _llm_src="env"
 else
   _llm_default="$( [ "$_llm_detected" = "1" ] && echo y || echo n )"
@@ -223,7 +238,7 @@ fi
 
 # WITH_CUDA
 if [ "$_cuda_from_env" = "set" ]; then
-  WITH_CUDA="${SAMIA_CUDA}"
+  WITH_CUDA="${STAM_TIDE_CUDA}"
   _cuda_src="env"
 else
   _cuda_default="$( [ "$_cuda_detected" = "1" ] && echo y || echo n )"
@@ -234,7 +249,7 @@ fi
 
 # WITH_SERVICE
 if [ "$_service_from_env" = "set" ]; then
-  WITH_SERVICE="${SAMIA_SERVICE}"
+  WITH_SERVICE="${STAM_TIDE_SERVICE}"
   _service_src="env"
 else
   _service_default="$( [ "$_service_detected" = "1" ] && echo y || echo n )"
@@ -245,7 +260,7 @@ fi
 
 # ENABLE_ARMS (only meaningful when WITH_SERVICE=1)
 if [ "$_arms_from_env" = "set" ]; then
-  ENABLE_ARMS="${SAMIA_ENABLE_ARMS}"
+  ENABLE_ARMS="${STAM_TIDE_ENABLE_ARMS}"
   _arms_src="env"
 else
   _arms_default="$( [ "$_arms_detected" = "1" ] && echo y || echo n )"
@@ -256,7 +271,7 @@ fi
 
 # WITH_CLAUDE
 if [ "$_claude_from_env" = "set" ]; then
-  WITH_CLAUDE="${SAMIA_WITH_CLAUDE}"
+  WITH_CLAUDE="${STAM_TIDE_WITH_CLAUDE}"
   _claude_src="env"
 else
   _claude_default="$( [ "$_claude_detected" = "1" ] && echo y || echo n )"
@@ -266,8 +281,8 @@ else
 fi
 
 # WITH_UPGRADE and SRC: env-only tunables (no auto-detect / no prompt)
-WITH_UPGRADE="${SAMIA_UPGRADE:-0}"
-SRC="${SAMIA_SRC:-}"
+WITH_UPGRADE="${STAM_TIDE_UPGRADE:-0}"
+SRC="${STAM_TIDE_SRC:-}"
 
 # ---- Plan summary (printed in all modes including --dry-run) -----------------
 _yn() { [ "$1" = "1" ] && echo "ON" || echo "OFF"; }
@@ -303,7 +318,7 @@ if [ "$DRY_RUN" = "1" ]; then
   else
     printf '   %d. python3 -m venv %s\n' "$_step" "$VENV"; _step=$((_step+1))
   fi
-  printf '   %d. pip install samia%s (from %s)\n' "$_step" \
+  printf '   %d. pip install the STAM/TIDE package%s (from %s)\n' "$_step" \
     "$( [ "$WITH_LLM" = "1" ] && echo "[llm]" || echo "" )" \
     "$( [ -n "$SRC" ] && echo "$SRC" || { [ -n "$HERE" ] && [ -f "$HERE/pyproject.toml" ] && echo "$HERE" || echo "git+$REPO"; } )"; _step=$((_step+1))
   if [ "$WITH_CUDA" = "1" ]; then
@@ -367,14 +382,17 @@ fi
 EXTRA=""; [ "$WITH_LLM" = "1" ] && EXTRA="[llm]"
 CUR="$("$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("samia"))' 2>/dev/null || true)"
 if [ -n "$CUR" ] && [ "$WITH_UPGRADE" != "1" ]; then
-  say "samia $CUR already installed in this venv — skipping (set SAMIA_UPGRADE=1 to reinstall/upgrade)"
+  say "STAM/TIDE $CUR already installed in this venv — skipping (set STAM_TIDE_UPGRADE=1 to reinstall/upgrade)"
+  if [ ! -x "$VENV/bin/stam-tide" ]; then
+    warn "Legacy CLI installed; set STAM_TIDE_UPGRADE=1 to install the new names"
+  fi
 else
-  [ -n "$CUR" ] && say "Upgrading samia ($CUR -> ${SRC}${EXTRA})" || say "Installing samia from ${SRC}${EXTRA}"
+  [ -n "$CUR" ] && say "Upgrading STAM/TIDE ($CUR -> ${SRC}${EXTRA})" || say "Installing STAM/TIDE from ${SRC}${EXTRA}"
   UP=""; [ "$WITH_UPGRADE" = "1" ] && UP="--upgrade"
   retry "$VENV/bin/pip" install $UP "${SRC}${EXTRA}" \
     || { warn "pip install failed (network? for the private repo use a clone or 'gh auth')"; exit 1; }
 fi
-"$VENV/bin/python" -c 'import samia, samia.core.semantic_recall; print("   samia ready:", samia.__file__)'
+"$VENV/bin/python" -c 'import samia, samia.core.semantic_recall; print("   STAM/TIDE ready:", samia.__file__)'
 
 # ---- 3b. optional: GPU build of llama-cpp-python ----------------------------
 # Default install is CPU-only (portable). With a matching CUDA toolkit present,
@@ -389,7 +407,7 @@ if [ "$WITH_CUDA" = "1" ]; then
         "$VENV/bin/pip" install --force-reinstall --no-cache-dir llama-cpp-python \
       || warn "CUDA build of llama-cpp-python failed (stays on the CPU build)"
   else
-    warn "SAMIA_CUDA=1 but nvcc not found — install the CUDA toolkit, then re-run"
+    warn "STAM_TIDE_CUDA=1 but nvcc not found — install the CUDA toolkit, then re-run"
   fi
 fi
 
