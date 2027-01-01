@@ -372,30 +372,43 @@ def _vector_index_node_count(mem: Path) -> int | None:
 
 
 def _vector_index_drift(mem: Path) -> bool:
-    """due_condition: the vector index has drifted from the live node set.
+    """Compare embedding inputs so same-count repairs also trigger maintenance."""
+    from samia.core import vector
 
-    What: True iff the index's recorded node_count != the live nodes/*.md count
-          (a cheap count comparison — NO per-node hashing), OR no index exists yet
-          but live nodes do (the index must be built). The incremental build then
-          re-syncs (manifest-cached, embeds only new/changed). This is the standing
-          due-signal — drift is the only thing that warrants the (bounded) build.
-    Why:  G4-2026-06-11 (operator choice 4a) — the index drifted because nothing
-          rebuilt it automatically (today's atoms only entered via a MANUAL rebuild).
-          Gating on a count-mismatch keeps the subscriber a no-op when the index is
-          already in sync, so it never burns a REM cycle needlessly.
-    """
-    # DriftDecision — What: three-way — empty corpus => not due, live nodes but no
-    #     index => due (first build), else due iff the recorded count != the live count.
-    live = _live_node_count(mem)
-    if live == 0:
-        return False  # nothing to index -> not due (no thrash on an empty corpus)
-    indexed = _vector_index_node_count(mem)
-    if indexed is None:
-        return True  # live nodes exist but no index -> due (first build)
-    return indexed != live
-# DriftDecision — Why: a bare count comparison (not per-node hashing) is the cheap drift
-#     proxy that keeps this a no-op when the index is already in sync, so it never burns a
-#     REM cycle needlessly; the no-index-but-nodes-exist case must trigger the first build.
+    directory = mem / "nodes"
+    if not directory.is_dir():
+        return False
+    paths = [p for p in directory.glob("*.md") if not p.is_symlink() and p.is_file()]
+    manifest = vector._load_manifest(mem)
+    if not paths:
+        return bool(manifest.get("entries"))
+    if not isinstance(manifest, dict) or manifest.get("node_count") != len(paths):
+        return True
+    entries = manifest.get("entries")
+    if not isinstance(entries, dict) or len(entries) != len(paths):
+        return True
+    if manifest.get("model_id", vector.DEFAULT_MODEL_ID) != vector.active_model_id():
+        return True
+    if manifest.get("matrix_sha256"):
+        try:
+            vector.checked_matrix(vector._embed_path(mem), manifest)
+        except (OSError, ValueError, EOFError, KeyError):
+            return True
+    elif not vector._embed_path(mem).is_file():
+        return True
+    for path in paths:
+        entry = entries.get(path.name)
+        if not isinstance(entry, dict):
+            return True
+        try:
+            if bool(entry.get("unreadable")) != (path.stat().st_size == 0):
+                return True
+            _, content = vector._load_node_text(path)
+        except FileNotFoundError:
+            return True
+        if entry.get("sha256") != vector._sha256(content):
+            return True
+    return False
 
 
 def _due_entity_index(mem: Path) -> bool:

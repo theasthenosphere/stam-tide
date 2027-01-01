@@ -97,8 +97,9 @@ def _load_index(memory_dir: Path) -> Optional[tuple[Any, list[dict]]]:
         return None
 
     try:
-        embeddings = np.load(str(emb_path))
         manifest = _cfg.json.loads(manifest_path.read_text(encoding="utf-8"))
+        from samia.core.vector import checked_matrix
+        embeddings = checked_matrix(emb_path, manifest)
         entries = manifest.get("entries", [])
         return embeddings, entries
     except Exception as exc:

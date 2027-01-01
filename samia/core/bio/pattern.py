@@ -52,7 +52,7 @@ def _node_embedding(memory_dir, name: str) -> Optional["np.ndarray"]:
     e = m.get("entries", {}).get(name)
     if not e:
         return None
-    embeddings = np.load(_vec._embed_path(memory_dir))
+    embeddings = _vec.checked_matrix(_vec._embed_path(memory_dir), m)
     return embeddings[e["row"]]
 
 

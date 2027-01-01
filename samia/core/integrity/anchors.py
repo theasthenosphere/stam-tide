@@ -107,6 +107,14 @@ def set_integrity(fm: dict, order: list[str], value: float) -> None:
     fm["integrity"] = round(v, 6)
 
 
+def _compatible_anchor(body: str, anchor: str) -> bool:
+    """An automatic repair may fill mask positions, never replace other edits."""
+    current, saved = body.strip(), anchor.strip()
+    return len(current) == len(saved) and all(
+        c == a or c == EROSION_SENTINEL for c, a in zip(current, saved)
+    )
+
+
 def has_anchor(memory_dir: Path, node_name: str, fm: Optional[dict] = None) -> bool:
     """True iff a recoverable pristine anchor exists for this node."""
     return anchor_path(memory_dir, node_name, fm).exists()

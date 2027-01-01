@@ -91,7 +91,8 @@ def _salience_surprise(memory_dir, content: str,
         ip = memory_dir / "vector_index" / "embeddings.npy"
         if not ip.exists():
             return 0.0  # missing signal -> 0
-        emb = np.load(ip)
+        manifest = _vi._load_manifest(memory_dir)
+        emb = _vi.checked_matrix(ip, manifest)
         if emb.shape[0] == 0:
             return 0.0
         # LeaveOneOut — What: when exclude_node is set, delete its embedding row from the
@@ -101,7 +102,6 @@ def _salience_surprise(memory_dir, content: str,
         if exclude_node is not None:
             try:
                 fname = exclude_node if exclude_node.endswith(".md") else f"{exclude_node}.md"
-                manifest = _vi._load_manifest(memory_dir)
                 entry = manifest.get("entries", {}).get(fname)
                 row = entry.get("row") if isinstance(entry, dict) else None
                 if isinstance(row, int) and 0 <= row < emb.shape[0]:

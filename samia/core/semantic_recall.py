@@ -635,8 +635,9 @@ def _load_index_rows(memory_dir: Path) -> tuple | None:
     try:
         import json as _json
         import numpy as np
-        embeddings = np.load(str(emb_path))
         manifest = _json.loads(manifest_path.read_text(encoding="utf-8"))
+        from samia.core.vector import checked_matrix
+        embeddings = checked_matrix(emb_path, manifest)
         entries = manifest.get("entries", {})
         by_name = {
             rel: e["row"]
