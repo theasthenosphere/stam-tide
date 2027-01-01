@@ -32,11 +32,21 @@ def exact_node(nodes_dir: Path, query: str) -> str | None:
     # Restrict this scan to identifier-shaped queries and require a unique
     # match so ordinary sentences and ambiguous references use normal recall.
     token = query.strip()
-    if not (re.fullmatch(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*", token)
-            and any(c.isdigit() for c in token)
-            and any(c in "-_" for c in token)):
+    # Keep normal words and bare decimal numbers off the scan path.
+    compact = re.fullmatch(r"(CAP|PR|R)[ \t]*#?([0-9]+[A-Z]?)", token)
+    if compact:
+        prefix, number = compact.groups()
+        expr = prefix + r"[ \t]*#?" + number
+    elif (re.fullmatch(r"[a-f0-9]{7,40}", token)
+          and not token.isdigit() and not token.isalpha()):
+        # Accept a literal abbreviation or its full SHA-1, not arbitrary suffixes.
+        expr = token + rf"(?:[a-f0-9]{{{40 - len(token)}}})?"
+    elif (re.fullmatch(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*", token)
+          and any(c.isdigit() for c in token) and any(c in "-_" for c in token)):
+        expr = re.escape(token)
+    else:
         return None
-    pattern = re.compile(r"(?<![\w-])" + re.escape(token) + r"(?![\w-])")
+    pattern = re.compile(r"(?<![\w-])" + expr + r"(?![\w-])")
     matches = []
     entries = _entries(nodes_dir)
     try:
@@ -44,7 +54,11 @@ def exact_node(nodes_dir: Path, query: str) -> str | None:
             if p.is_symlink() or not p.is_file() or entries.get(p.name, {}).get("tombstoned"):
                 continue
             try:
-                if pattern.search(p.read_text(encoding="utf-8")):
+                content = p.read_text(encoding="utf-8")
+                # A literal prefix check avoids running the expression on unrelated nodes.
+                if (compact[1] if compact else token) not in content:
+                    continue
+                if pattern.search(content):
                     matches.append(p.name)
                     if len(matches) > 1:
                         return None

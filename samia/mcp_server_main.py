@@ -55,10 +55,14 @@ def memory_search(query: str, top_k: int = 8,
                    record_coactivation: bool = True,
                    include_ring: bool = True,
                    include_inject: bool = False,
-                   min_relevance: float | None = None) -> list[dict[str, Any]] | dict[str, Any]:
+                   min_relevance: float | None = None,
+                   association_k: int | None = None,
+                   max_results: int | None = None) -> list[dict[str, Any]] | dict[str, Any]:
     """Semantic top-k search over all STAM/TIDE memory nodes.
 
-    Returns a ranked list of {score, node, title} dicts.
+    top_k limits primary hits. association_k limits extra graph neighbors
+    (zero disables expansion). max_results caps the total number of hits.
+    None preserves historical budgets. Injection has a separate budget.
 
     record_coactivation: when True (default), the set of returned nodes is
     logged for Hebbian "fire together, wire together" reinforcement —
@@ -81,7 +85,8 @@ def memory_search(query: str, top_k: int = 8,
                                 record_coactivation=record_coactivation,
                                 include_ring=include_ring,
                                 include_inject=include_inject,
-                                min_relevance=min_relevance)
+                                min_relevance=min_relevance,
+                                association_k=association_k, max_results=max_results)
 
 
 @mcp.tool()
