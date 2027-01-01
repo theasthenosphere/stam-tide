@@ -128,8 +128,8 @@ def _load_manifest(memory_dir: Path) -> dict:
 
 def _save_manifest(memory_dir: Path, m: dict) -> None:
     _index_dir(memory_dir).mkdir(parents=True, exist_ok=True)
-    _manifest_path(memory_dir).write_text(
-        json.dumps(m, indent=2), encoding="utf-8")
+    from .atomic_file import write_text
+    write_text(_manifest_path(memory_dir), json.dumps(m, indent=2))
 
 
 def tombstone_node(memory_dir: Path, node: str) -> dict:
@@ -301,7 +301,8 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
     index_dir = _index_dir(memory_dir)
     embed_path = _embed_path(memory_dir)
     index_dir.mkdir(parents=True, exist_ok=True)
-    manifest = {} if rebuild else _load_manifest(memory_dir)
+    previous = _load_manifest(memory_dir)
+    manifest = {} if rebuild or (previous.get("model_id") or DEFAULT_MODEL_ID) != active_model_id() else previous
     cached_entries = manifest.get("entries", {}) if not rebuild else {}
 
     nodes = sorted(nodes_dir.glob("*.md"))
@@ -343,6 +344,9 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
         paths.append(rel)
         titles.append(title)
         new_entries[rel] = {"sha256": sig, "title": title, "row": i}
+
+        if previous.get("entries", {}).get(rel, {}).get("tombstoned"):
+            new_entries[rel]["tombstoned"] = True
 
         if (cached and cached.get("sha256") == sig
                 and cached_emb is not None

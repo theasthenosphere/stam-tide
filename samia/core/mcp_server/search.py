@@ -437,11 +437,19 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
                   promote: bool | None = None,
                   repair_integrity: bool | None = None,
                   runtime: str | None = None,
-                  min_relevance: float | None = None) -> list[dict[str, Any]] | dict[str, Any]:
+                  min_relevance: float | None = None,
+                  association_k: int | None = None,
+                  max_results: int | None = None) -> list[dict[str, Any]] | dict[str, Any]:
     from .. import vector as _vi
     from .. import bio as _bio
     nodes_dir = _nodes_dir(memory_dir)
     from ..relevance import minimum_cosine, filter_candidates
+    for label, value in (("top_k", top_k), ("association_k", association_k),
+                         ("max_results", max_results)):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError(f"{label} must be a non-negative integer")
+    if max_results is not None:
+        top_k = min(top_k, max_results)
     minimum = minimum_cosine(min_relevance)
     if minimum is not None and not include_vector:
         raise ValueError("min_relevance requires include_vector=True")
@@ -649,12 +657,17 @@ def memory_search(memory_dir: Path, query: str, top_k: int = 8,
         except Exception:
             pass
     # D4: append co-activation neighbors (clamped below their parent; nothing displaced).
-    if include_coactivation_neighbors:
+    if (include_coactivation_neighbors and association_k != 0 and combined
+            and (max_results is None or len(combined) < max_results)):
         try:
             existing = {h.get("node") for h in combined}
             neighbors = _coactivation_neighbors(combined, existing)
-            if minimum is not None and not exact and neighbors:
+            if minimum is not None and neighbors:
                 neighbors = filter_candidates(nodes_dir, query, neighbors, minimum)
+            if association_k is not None:
+                neighbors = neighbors[:association_k]
+            if max_results is not None:
+                neighbors = neighbors[:max_results - len(combined)]
             if neighbors:
                 combined = sorted(combined + neighbors,
                                   key=lambda h: h.get("score", 0.0), reverse=True)
