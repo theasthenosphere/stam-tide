@@ -118,6 +118,19 @@ Model downloads are controlled by `ASTHENOS_MODEL_AUTOFETCH`:
 A minimal library example is in [`examples/quickstart.py`](examples/quickstart.py).
 `samia/core/mcp_server/` exposes the underlying MCP tool functions.
 
+## Competitive memory benchmarks
+
+[Run the comparison suite](benchmarks/competitive/README.md) to compare local
+STAM/TIDE retrieval with Mem0, LangChain, SQLite FTS5 and vector-only search.
+The suite uses disposable stores, the bundled paraphrase fixture and an optional
+checksum-pinned LoCoMo download. It reports evidence retrieval separately from
+answer quality. [See the reference run](benchmarks/competitive/RESULTS.md).
+
+For local literal searches without reinforcement or repair, set
+`ASTHENOS_MEMORY_DIR` explicitly and launch `samia-readonly` over stdio.
+It returns metadata for current indexed matches only. This is an operator tool,
+with no remote authentication or multi-tenant access controls.
+
 ## Tests
 
 ```sh

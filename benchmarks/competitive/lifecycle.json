@@ -1,0 +1,16 @@
+{
+  "stam": {
+    "content_matches_of_30": 30,
+    "retired_targets_previously_in_top10_of_20": 20,
+    "retired_ids_returned_across_100_queries": 0,
+    "updated_target_top5_of_30": 30,
+    "unchanged_target_top5_of_50": 50
+  },
+  "mem0": {
+    "content_matches_of_30": 30,
+    "retired_targets_previously_in_top10_of_20": 20,
+    "retired_ids_returned_across_100_queries": 0,
+    "updated_target_top5_of_30": 30,
+    "unchanged_target_top5_of_50": 50
+  }
+}

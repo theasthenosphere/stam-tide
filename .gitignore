@@ -8,3 +8,9 @@ __pycache__/
 # internal release tooling — not part of the public package
 gates/
 port_samia.sh
+
+# Local public benchmark downloads and outputs
+/locomo10.json
+/run-smoke/
+/run-full/
+/.venv/
