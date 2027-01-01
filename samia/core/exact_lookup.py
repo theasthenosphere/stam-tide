@@ -22,7 +22,7 @@ def exact_node(nodes_dir: Path, query: str) -> str | None:
         name += ".md"
     path = nodes_dir / name
     try:
-        if path.is_file() and not path.is_symlink():
+        if path.is_file() and not path.is_symlink() and path.stat().st_size:
             # Respect the same recall tombstones as the vector index.
             if not _entries(nodes_dir).get(name, {}).get("tombstoned"):
                 return name

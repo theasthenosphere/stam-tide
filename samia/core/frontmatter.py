@@ -340,7 +340,13 @@ def write_node(path: str | Path, fm: dict, order: list[str], body: str,
     # path that routes through it) self-bootstrapping.
     _out = Path(path)
     _out.parent.mkdir(parents=True, exist_ok=True)
-    _out.write_text(serialize(fm, order, body), encoding="utf-8")
+    from .atomic_file import write_text
+    text = serialize(fm, order, body)
+    if integrity_rewrite:
+        # The normal serializer trims trailing spaces, including Markdown
+        # hard breaks. Restore the anchor verbatim after the header.
+        text = serialize(fm, order, "")[:-1] + body
+    write_text(_out, text)
 
 
 # --------------------------------------------------------------------------

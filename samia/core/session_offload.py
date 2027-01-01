@@ -36,6 +36,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import fcntl
+import hashlib
+import re
+from .atomic_file import write_text
 from pathlib import Path
 
 MIN_BYTES_FOR_OFFLOAD = 50_000      # don't bother for short sessions
@@ -86,7 +90,7 @@ def _read_state(memory_dir: Path, session_id: str) -> dict:
 def _write_state(memory_dir: Path, session_id: str, state: dict) -> None:
     sd = _state_dir(memory_dir)
     sd.mkdir(parents=True, exist_ok=True)
-    (sd / f"{session_id}.json").write_text(json.dumps(state, indent=2))
+    write_text(sd / f"{session_id}.json", json.dumps(state, indent=2))
 
 
 def _read_transcript_lines(path: Path, start: int = 0,
@@ -98,8 +102,9 @@ def _read_transcript_lines(path: Path, start: int = 0,
         return out
     with path.open("rb") as f:
         if start > 0:
-            f.seek(start)
-            f.readline()  # drop partial first line
+            f.seek(start - 1)
+            if f.read(1) != b"\n":
+                f.readline()  # only discard a true partial line
         pos = f.tell()
         for raw in f:
             pos += len(raw)
@@ -109,6 +114,20 @@ def _read_transcript_lines(path: Path, start: int = 0,
                 row = json.loads(raw.decode("utf-8", errors="replace"))
             except Exception:
                 continue
+            if not isinstance(row, dict):
+                continue
+            if row.get("type") in ("event_msg", "response_item", "session_meta", "turn_context"):
+                # Only public tool names. Never retain reasoning, arguments,
+                # environment context, tool output or raw user messages.
+                payload = row.get("payload")
+                if (row.get("type") != "response_item" or not isinstance(payload, dict)
+                        or payload.get("type") not in ("function_call", "custom_tool_call")):
+                    continue
+                name = payload.get("name")
+                if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", name):
+                    continue
+                row = {"type": "assistant", "message": {"content": [
+                    {"type": "tool_use", "name": name, "input": {}}]}}
             out.append(row)
     return out
 
@@ -310,6 +329,19 @@ def _build_block(rows: list[dict], session_id: str, block_n: int,
 
 def offload(memory_dir: Path, transcript_path: Path,
             session_id: str, runtime: str = "main") -> dict:
+    """Serialize overlapping callbacks per session and keep node names unique."""
+    if not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,180}", session_id) or session_id in (".", "..", "unknown"):
+        return {"wrote": None, "skipped": "invalid-session", "block_n": 0, "transcript_bytes": 0}
+    if not transcript_path or not transcript_path.is_file():
+        return {"wrote": None, "skipped": "no-transcript", "block_n": 0, "transcript_bytes": 0}
+    state_dir = _state_dir(memory_dir)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    with (state_dir / (session_id + ".lock")).open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _offload_locked(memory_dir, transcript_path, session_id, runtime)
+
+
+def _offload_locked(memory_dir, transcript_path, session_id, runtime):
     """Run the offload pass for one PostToolUse tick.
 
     Returns dict with:
@@ -339,6 +371,8 @@ def offload(memory_dir: Path, transcript_path: Path,
 
     state = _read_state(memory_dir, session_id)
     last = int(state.get("last_offload_byte", 0))
+    if cur_bytes < last:
+        last = 0
     if cur_bytes - last < BLOCK_BYTES:
         result["skipped"] = "below-block-bytes"
         return result
@@ -369,9 +403,9 @@ def offload(memory_dir: Path, transcript_path: Path,
                       written_at=_written_at, episode_seq=_episode_seq)
     nodes_dir = _nodes(memory_dir)
     nodes_dir.mkdir(parents=True, exist_ok=True)
-    short_id = session_id[:8]
+    short_id = session_id[:8] + "_" + hashlib.sha256(session_id.encode()).hexdigest()[:12]
     out_name = f"session_{short_id}_offload_{block_n:03d}.md"
-    (nodes_dir / out_name).write_text(md)
+    write_text(nodes_dir / out_name, md)
 
     # FEAT-2026-06-11 memory-salience-coverage P1 (Q1a/Q4a) — stamp salience on the
     # offloaded node (the probe found ~2,840 offload nodes with NO salience field

@@ -125,7 +125,8 @@ def write_anchor(memory_dir: Path, node_name: str, body: str,
     """
     ap = anchor_path(memory_dir, node_name, fm)
     ap.parent.mkdir(parents=True, exist_ok=True)
-    ap.write_text(body, encoding="utf-8")
+    from ..atomic_file import write_text
+    write_text(ap, body)
     return ap
 
 

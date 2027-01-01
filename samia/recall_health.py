@@ -12,8 +12,13 @@ def inspect_store(root: Path, markers: list[str]) -> dict:
     nodes = root / "nodes"
     if not nodes.is_dir():
         raise ValueError("Expected a STAM/TIDE root containing nodes/")
-    patterns = {m: re.compile(r"(?<!\w)" + re.escape(m) + r"(?!\w)", re.I)
-                for m in markers if m.strip()}
+    patterns = {}
+    for m in markers:
+        if not m.strip():
+            continue
+        compact = re.fullmatch(r"(CAP|PR|R)[ \t]*#?(\d+[A-Z]?)", m.strip(), re.I)
+        expr = compact[1] + r"[ \t]*#?" + compact[2] if compact else re.escape(m)
+        patterns[m] = re.compile(r"(?<!\w)" + expr + r"(?!\w)", re.I)
     entries = vector._load_manifest(root).get("entries", {})
     live = {k: v for k, v in entries.items() if not v.get("tombstoned")}
     counts = {m: {"present": 0, "indexed_current": 0} for m in patterns}
@@ -29,6 +34,9 @@ def inspect_store(root: Path, markers: list[str]) -> dict:
         try:
             _, text = vector._load_node_text(path)
             raw = path.read_text(encoding="utf-8")
+            if not raw.strip():
+                unreadable += 1
+                continue
         except (OSError, UnicodeError):
             unreadable += 1
             continue
