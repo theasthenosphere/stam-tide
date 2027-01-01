@@ -109,8 +109,9 @@ def tier_flow_for_budget(memory_dir, query: str,
         return {"error": "no vector index"}
     nodes_dir = _nodes_dir(memory_dir)
     today = _dt.date.today()
-    embeddings = np.load(_vi_embed(_vi, memory_dir))
     manifest = json.loads(_vi_manifest(_vi, memory_dir).read_text(encoding="utf-8"))
+    from samia.core.vector import checked_matrix
+    embeddings = checked_matrix(_vi_embed(_vi, memory_dir), manifest)
     entries = manifest.get("entries", {})
 
     qv = _vi._embed_batch([query])[0]
@@ -192,8 +193,9 @@ def episodic_to_semantic_candidates(memory_dir,
 
     nodes_dir = _nodes_dir(memory_dir)
     chains_dir = _chains_dir(memory_dir)
-    embeddings = np.load(_vi_embed(_vi, memory_dir))
     manifest = json.loads(_vi_manifest(_vi, memory_dir).read_text(encoding="utf-8"))
+    from samia.core.vector import checked_matrix
+    embeddings = checked_matrix(_vi_embed(_vi, memory_dir), manifest)
     entries = manifest.get("entries", {})
 
     today = _dt.date.today()

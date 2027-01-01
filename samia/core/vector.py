@@ -38,6 +38,8 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
+import functools
+import tempfile
 import json
 import os
 import sys
@@ -132,6 +134,46 @@ def _save_manifest(memory_dir: Path, m: dict) -> None:
     write_text(_manifest_path(memory_dir), json.dumps(m, indent=2))
 
 
+def _writer(fn):
+    """Serialize builds and retirement changes on the same local store."""
+    @functools.wraps(fn)
+    def locked(memory_dir, *args, **kwargs):
+        import fcntl
+        directory = _index_dir(memory_dir)
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / ".write.lock").open("a") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+            return fn(memory_dir, *args, **kwargs)
+    return locked
+
+
+def _matrix_digest(matrix):
+    return hashlib.sha256(np.ascontiguousarray(matrix).view(np.uint8)).hexdigest()
+
+
+def checked_matrix(path, manifest):
+    """Reject a mixed generation after interruption or a concurrent commit."""
+    matrix = np.load(path, allow_pickle=False)
+    expected = manifest.get("matrix_sha256")
+    if expected and (_matrix_digest(matrix) != expected or
+                     matrix.shape != (manifest["node_count"], manifest["dim"])):
+        raise ValueError("Vector generation mismatch. Retry or rebuild the index.")
+    return matrix
+
+
+def _publish_matrix(path, matrix):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            np.save(stream, matrix, allow_pickle=False)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+@_writer
 def tombstone_node(memory_dir: Path, node: str) -> dict:
     """FEAT-2026-06-07 P0: mark a node's vector entry tombstoned so query() excludes it
     immediately, without an expensive per-node embedding delete. The row is hard-dropped on
@@ -148,6 +190,7 @@ def tombstone_node(memory_dir: Path, node: str) -> dict:
     return {"tombstoned": False, "node": fname, "skipped": "not-in-index"}
 
 
+@_writer
 def untombstone_node(memory_dir: Path, node: str) -> dict:
     """FEAT-2026-06-07 P3a: inverse of tombstone_node — clear the tombstone so query()
     includes the node again. Used by ia.restore_node to un-forget a contradiction-superseded
@@ -296,18 +339,23 @@ def _embed_batch(texts: list[str]) -> np.ndarray:
 
 # build — What: (re)embed nodes/ into embeddings.npy + manifest.json, reusing a cached
 #     row whenever a node's content sha is unchanged (rebuild=True drops the whole cache).
+@_writer
 def build(memory_dir: Path, rebuild: bool = False) -> dict:
     nodes_dir = _nodes_dir(memory_dir)
     index_dir = _index_dir(memory_dir)
     embed_path = _embed_path(memory_dir)
     index_dir.mkdir(parents=True, exist_ok=True)
     previous = _load_manifest(memory_dir)
+    if _manifest_path(memory_dir).exists() and not previous:
+        raise ValueError("Unreadable manifest. Restore retirement records before rebuilding.")
     manifest = {} if rebuild or (previous.get("model_id") or DEFAULT_MODEL_ID) != active_model_id() else previous
     cached_entries = manifest.get("entries", {}) if not rebuild else {}
 
-    nodes = sorted(nodes_dir.glob("*.md"))
-    if not nodes:
-        print(f"[vector_index] no nodes found at {nodes_dir}", file=sys.stderr)
+    if not nodes_dir.is_dir():
+        return {}
+    nodes = sorted(p for p in nodes_dir.iterdir()
+                   if p.name.endswith(".md") and not p.is_symlink() and p.is_file())
+    if not nodes and not previous:
         return {}
 
     new_entries: dict[str, dict] = {}
@@ -318,7 +366,7 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
     cached_emb = None
     if not rebuild and embed_path.exists():
         try:
-            cached_emb = np.load(embed_path)
+            cached_emb = checked_matrix(embed_path, previous)
         except Exception:
             cached_emb = None
 
@@ -330,14 +378,14 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
     # compaction racing a REM vector_maintenance pass — found live 2026-06-12).
     # Read first and skip the missing so row indices stay dense; a vanished
     # node simply isn't indexed this build and the next pass picks up reality.
-    loaded: list[tuple[Path, str, str]] = []
+    loaded: list[tuple[Path, str, str, bool]] = []
     for p in nodes:
         try:
-            loaded.append((p, *_load_node_text(p)))
+            loaded.append((p, *_load_node_text(p), p.stat().st_size == 0))
         except FileNotFoundError:
             continue
 
-    for i, (p, title, content) in enumerate(loaded):
+    for i, (p, title, content, empty) in enumerate(loaded):
         rel = p.name
         sig = _sha256(content)
         cached = cached_entries.get(rel)
@@ -345,6 +393,8 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
         titles.append(title)
         new_entries[rel] = {"sha256": sig, "title": title, "row": i}
 
+        if empty:
+            new_entries[rel]["unreadable"] = True
         if previous.get("entries", {}).get(rel, {}).get("tombstoned"):
             new_entries[rel]["tombstoned"] = True
 
@@ -379,21 +429,31 @@ def build(memory_dir: Path, rebuild: bool = False) -> dict:
     else:
         print(f"[vector_index] all {n} nodes cached, no embedding work")
 
-    embeddings = np.vstack(rows).astype(np.float32)
-    np.save(embed_path, embeddings)
+    embeddings = (np.vstack(rows).astype(np.float32) if rows else
+                  np.empty((0, previous.get("dim", EMBED_DIM)), dtype=np.float32))
+    # Protect legacy readers of the previous manifest during the first upgrade.
+    if previous and not previous.get("matrix_sha256") and embed_path.exists():
+        try:
+            old = np.load(embed_path, allow_pickle=False)
+        except (OSError, ValueError, EOFError):
+            old = None
+        previous["matrix_sha256"] = _matrix_digest(old) if old is not None else "invalid"
+        _save_manifest(memory_dir, previous)
+    _publish_matrix(embed_path, embeddings)
 
     # Record the ACTIVE model + its true dim. dim is taken from the embedded matrix
     # (ground truth: width of what we just wrote) so a manifest can never disagree with
     # its own embeddings.npy. model_id is the env-selected embedder; query() refuses to
     # serve this index under a different active model (cross-embedder cosine guard).
     model_id = active_model_id()
-    built_dim = int(embeddings.shape[1]) if embeddings.size else active_model_dim()
+    built_dim = int(embeddings.shape[1])
     manifest_out = {
         "model_id": model_id,
         "embed_model": model_id,  # explicit alias requested by the model-menu seam
         "dim": built_dim,
         "built_at": _dt.datetime.now().isoformat(timespec="seconds"),
         "node_count": n,
+        "matrix_sha256": _matrix_digest(embeddings),
         "entries": new_entries,
     }
     _save_manifest(memory_dir, manifest_out)
@@ -448,12 +508,14 @@ def query(memory_dir: Path, text: str, top_k: int = 8) -> list[dict]:
     manifest = _load_manifest(memory_dir)
     # Fail loud on a cross-embedder query BEFORE touching the matrix (cheap, no np.load).
     _assert_active_model_matches(manifest, memory_dir)
-    embeddings = np.load(embed_path)
+    embeddings = checked_matrix(embed_path, manifest)
     entries = manifest.get("entries", {})
     # Exclude tombstoned (forget_node) entries from recall; unknown rows are skipped too.
     by_row = {e["row"]: (rel, e["title"])
-              for rel, e in entries.items() if not e.get("tombstoned")}
+              for rel, e in entries.items() if not e.get("tombstoned") and not e.get("unreadable")}
 
+    if not by_row:
+        return []
     q = _embed_batch([text])[0]
     sims = embeddings @ q
     out: list[dict] = []

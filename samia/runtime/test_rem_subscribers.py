@@ -470,7 +470,10 @@ class TestG4VectorMaintenance(_RegistryIsolation):
     @staticmethod
     def _write_manifest(mem: Path, node_count: int) -> None:
         from samia.core import vector as _vec
-        _vec._save_manifest(mem, {"node_count": node_count, "entries": {}})
+        entries = {p.name: {"sha256": _vec._sha256(_vec._load_node_text(p)[1])}
+                   for p in (mem / "nodes").glob("*.md")}
+        _vec._save_manifest(mem, {"node_count": node_count, "entries": entries})
+        _vec._embed_path(mem).touch()
 
     def test_subscriber_registers_at_priority_29(self):
         names = rem_subscribers.register_rem_subscribers()

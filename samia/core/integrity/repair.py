@@ -46,7 +46,7 @@ from .config import (
     _fm,
     generative_enabled,
 )
-from .anchors import get_integrity, read_anchor, set_integrity
+from .anchors import _compatible_anchor, get_integrity, read_anchor, set_integrity
 from .erosion import reconsolidate_integrity
 
 
@@ -153,6 +153,8 @@ def recall_repair(memory_dir: Path, node_name: str,
         return {"repaired": False, "node": node_name, "skipped": "unreadable"}
 
     anchor_body = read_anchor(memory_dir, node_name, fm)
+    if anchor_body is not None and not _compatible_anchor(body, anchor_body):
+        return {"repaired": False, "node": node_name, "skipped": "anchor-conflict"}
     if anchor_body is None:
         # No anchor remains -> anchor-first cannot repair. P3 (Q1c/Q4a): the LAST-RESORT
         # generative reconstruction MAY rebuild the body from the degraded content +
@@ -281,6 +283,8 @@ def partial_repair(memory_dir: Path, node_name: str,
         return {"repaired": False, "node": node_name, "skipped": "unreadable"}
 
     anchor_body = read_anchor(memory_dir, node_name, fm)
+    if anchor_body is not None and not _compatible_anchor(body, anchor_body):
+        return {"repaired": False, "node": node_name, "skipped": "anchor-conflict"}
     if anchor_body is None:
         # No anchor remains -> anchor-first cannot repair. P3 (Q1c/Q4a): the LAST-RESORT
         # generative reconstruction MAY rebuild the body — ONLY when no anchor exists,

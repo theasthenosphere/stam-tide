@@ -49,7 +49,7 @@ from .config import (
     TIER_EROSION_FACTOR,
     random,
 )
-from .anchors import get_integrity, has_anchor, set_integrity
+from .anchors import _compatible_anchor, get_integrity, read_anchor, set_integrity
 
 
 def erosion_rate(integrity: float, days_since_recall: int, tier: str,
@@ -157,7 +157,11 @@ def erode(memory_dir: Path, node_name: str, fm: dict, order: list[str], body: st
       — we never erode content we cannot faithfully restore.
     """
     # NEVER erode without a recoverable anchor (no irrecoverable loss).
-    if not has_anchor(memory_dir, node_name, fm):
+    try:
+        anchor = read_anchor(memory_dir, node_name, fm)
+    except (OSError, UnicodeError):
+        anchor = None
+    if anchor is None or not _compatible_anchor(body, anchor):
         return body, get_integrity(fm), 0
 
     cur_integrity = get_integrity(fm)

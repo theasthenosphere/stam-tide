@@ -288,7 +288,7 @@ def replay_sweep_interleaved(
 
     rng = np.random.default_rng(seed)
     manifest = json.loads(_vec._manifest_path(memory_dir).read_text(encoding="utf-8"))
-    embeddings = np.load(_vec._embed_path(memory_dir))
+    embeddings = _vec.checked_matrix(_vec._embed_path(memory_dir), manifest)
 
     standard_pairs: set[tuple[str, str]] = set()
     if paths["replay_proposals"].exists():
